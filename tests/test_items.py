@@ -40,7 +40,7 @@ def test_state_tracks_each_kind_independently():
     path = os.path.join(tmp, "state.json")
     state = GI.load_state(path)
     assert state == {"thread_last_id": 0, "forum_last_id": 0,
-                     "profile_last_id": 0}
+                     "profile_last_id": 0, "aquarium_last_id": 0}
     state["thread_last_id"] = 100
     GI.save_state(path, state)
     reloaded = GI.load_state(path)

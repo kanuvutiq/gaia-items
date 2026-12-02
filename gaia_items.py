@@ -58,11 +58,17 @@ KNOWN_FRONTIER = {
     "thread": 120_000_000,   # a real thread at 115,223,915 was active Apr 2026
     "forum": 1_600,          # real forums confirmed up to f.1575 (Halloween 2026)
     "profile": 35_000_000,   # a real profile at 30,746,229 was active 2026
+    # aquarium ids ARE profile ids -- /tank/<id>/ uses the exact same
+    # numeric user id as /profiles/<name>/<id>/ (confirmed live: the same
+    # id 30746229 used in testing resolves a real tank AND a real
+    # profile) -- not a fourth independent space to sweep separately.
+    "aquarium": 35_000_000,
 }
 URL_TEMPLATE = {
     "thread": BASE + "/forum/t.%d/",
     "forum": BASE + "/forum/x/f.%d/",
     "profile": BASE + "/profiles/x/%d/",
+    "aquarium": BASE + "/tank/%d/",
 }
 
 
@@ -107,7 +113,7 @@ def load_state(path):
             state = json.load(fh)
     else:
         state = {}
-    for kind in ("thread", "forum", "profile"):
+    for kind in ("thread", "forum", "profile", "aquarium"):
         state.setdefault("%s_last_id" % kind, 0)
     return state
 
@@ -124,7 +130,7 @@ def save_state(path, state):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--kind", choices=["thread", "forum", "profile"],
+    ap.add_argument("--kind", choices=["thread", "forum", "profile", "aquarium"],
                     default="thread")
     ap.add_argument("--out", help="append <kind>:<id> lines here")
     ap.add_argument("--state", help="JSON file tracking the last id "

@@ -9,7 +9,7 @@ tracker hands it. This is stage one.
 ## Discovery vector
 
 Thread ids, forum ids, and profile ids are each their own flat, sequential
-integer space -- confirmed live for all three:
+integer space -- confirmed live for thread/forum/profile (aquarium pages reuse the profile id space -- `/tank/<id>/` -- see gaia-grab for how this was found):
 
 ```
 /forum/t.<id>/              any dummy slug still 301-redirects to the
@@ -19,13 +19,14 @@ integer space -- confirmed live for all three:
 /profiles/<anything>/<id>/  301-redirects to the real canonical profile URL
 ```
 
-This seeder sweeps all three independently:
+This seeder sweeps these independently (aquarium ids ARE profile ids -- see KNOWN_FRONTIER's own comment -- so a profile sweep and an aquarium sweep naturally cover the same numeric range, just hitting a different URL):
 
 ```
 python3 gaia_items.py --kind thread --survey
 python3 gaia_items.py --kind thread --out items.txt --state state.json --limit 5000
 python3 gaia_items.py --kind forum --out items.txt --state state.json --limit 5000
 python3 gaia_items.py --kind profile --out items.txt --state state.json --limit 5000
+python3 gaia_items.py --kind aquarium --out items.txt --state state.json --limit 5000
 ```
 
 `--state` tracks each kind's own resume point in one shared file (a
