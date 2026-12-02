@@ -39,8 +39,7 @@ def test_state_tracks_each_kind_independently():
     tmp = tempfile.mkdtemp()
     path = os.path.join(tmp, "state.json")
     state = GI.load_state(path)
-    assert state == {"thread_last_id": 0, "forum_last_id": 0,
-                     "profile_last_id": 0, "aquarium_last_id": 0}
+    assert state == {"%s_last_id" % k: 0 for k in GI.ALL_KINDS}
     state["thread_last_id"] = 100
     GI.save_state(path, state)
     reloaded = GI.load_state(path)

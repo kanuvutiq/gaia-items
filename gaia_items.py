@@ -2,7 +2,9 @@
 """gaia_items.py - the seeder half of a two-stage ArchiveTeam project.
 
 `gaia-grab`'s `pipeline.py` is stage two: it consumes `thread:<id>`/
-`forum:<id>`/`profile:<id>` items a tracker hands it. This is stage one.
+`forum:<id>`/`profile:<id>`/`aquarium:<id>`/`journal:<id>`/`guild:<id>`/
+`guild_forum:<id>`/`guild_topic:<id>` items a tracker hands it. This is
+stage one.
 
 Discovery vector: Gaia Online thread ids, forum ids, and profile ids are
 each their own flat, sequential integer space -- confirmed live for all
@@ -10,8 +12,12 @@ three: `/forum/t.<id>/` (any dummy text in the slug position still
 301-redirects to the real canonical thread URL), `/forum/<anything>/f.<id>/`
 (serves the real forum directly, HTTP 200, no redirect even needed), and
 `/profiles/<anything>/<id>/` (301-redirects to the real canonical profile
-URL) were all tested this way, live. This seeder sweeps all three spaces
-independently (`--kind thread|forum|profile`), the same pattern this
+URL) were all tested this way, live. Aquarium and journal ids reuse the
+profile id space exactly (no new space to sweep). Guilds are a wholly
+separate subsystem, confirmed live to have THREE of their own independent
+flat id spaces (`--kind guild|guild_forum|guild_topic`), each tested the
+same way (binary-searched for its real frontier -- see KNOWN_FRONTIER).
+This seeder sweeps all eight kinds independently, the same pattern this
 warrior's bowlroll.net/Tieba siblings use for their own sequential id
 spaces, with one shared `--state` file tracking each kind's own resume
 point (never disturbing another kind's).
@@ -58,17 +64,58 @@ KNOWN_FRONTIER = {
     "thread": 120_000_000,   # a real thread at 115,223,915 was active Apr 2026
     "forum": 1_600,          # real forums confirmed up to f.1575 (Halloween 2026)
     "profile": 35_000_000,   # a real profile at 30,746,229 was active 2026
-    # aquarium ids ARE profile ids -- /tank/<id>/ uses the exact same
-    # numeric user id as /profiles/<name>/<id>/ (confirmed live: the same
-    # id 30746229 used in testing resolves a real tank AND a real
-    # profile) -- not a fourth independent space to sweep separately.
+    # aquarium AND journal ids ARE profile ids -- /tank/<id>/ and
+    # /journal/?mode=archive&u=<id> both use the exact same numeric user
+    # id as /profiles/<name>/<id>/ (confirmed live) -- neither is a
+    # separate independent space to sweep.
     "aquarium": 35_000_000,
+    "journal": 35_000_000,
+    # Guilds are a wholly separate subsystem with their own three id
+    # spaces, confirmed live by binary-searching each frontier directly
+    # (a real guild/forum/topic found just below each of these, "Oops!"/
+    # "CRITICAL ERROR"/"Database Error" just above):
+    "guild": 460_000,           # real guild id.441255 confirmed active
+    "guild_forum": 1_400_000,   # real forum f=1346321 confirmed active
+    "guild_topic": 26_000_000,  # real topic t=25671384 confirmed active
 }
 URL_TEMPLATE = {
     "thread": BASE + "/forum/t.%d/",
     "forum": BASE + "/forum/x/f.%d/",
     "profile": BASE + "/profiles/x/%d/",
     "aquarium": BASE + "/tank/%d/",
+    "journal": BASE + "/journal/?mode=archive&u=%d",
+    "guild": BASE + "/guilds/id.%d/",
+    "guild_forum": BASE + "/guilds/viewforum.php?f=%d",
+    "guild_topic": BASE + "/guilds/viewtopic.php?t=%d",
+}
+ALL_KINDS = ["thread", "forum", "profile", "aquarium", "journal", "guild",
+            "guild_forum", "guild_topic"]
+# Guilds (and journals) are a legacy subsystem with their own, much less
+# sanitized not-found pages than the modern /forum/ system -- real,
+# different titles depending on what's wrong, confirmed live (see
+# gaia-grab's gaiacore.py for the full account) -- so existence for these
+# kinds is checked by page <title>, not the generic body-text markers
+# below that work for thread/forum/profile/aquarium.
+_TITLE_EXISTS_MARKER = {
+    "journal": "Archive Listing",
+}
+_BODY_EXISTS_MARKER = {
+    # Confirmed live: /tank/<id>/ ALSO returns a plain HTTP 200 for any id
+    # at all, real or not -- an invalid id is served the generic site
+    # homepage under the same URL, with none of a real tank page's own
+    # markers (see gaia-grab's gaiacore.py, AQUARIUM_PAGE_MARKER).
+    "aquarium": '<body id="tank">',
+}
+_TITLE_NOT_FOUND_MARKERS = {
+    "guild": ("Oops!",),
+    "guild_forum": ("CRITICAL ERROR",),
+    "guild_topic": ("Database Error",),
+    # Confirmed live, found the same way the aquarium's own always-200
+    # not-found flaw was: /profiles/<id>/ for a nonexistent id ALSO
+    # returns a plain HTTP 200 -- a generic "General Error" page, not the
+    # clean body text _NOT_FOUND_MARKERS looks for. Without this, every
+    # nonexistent profile id would have been wrongly counted as existing.
+    "profile": ("General Error",),
 }
 
 
@@ -104,6 +151,12 @@ def id_exists(kind, id_, log=print):
         return True   # a real, confirmed login-gated-but-existing case
     if status != 200:
         return False
+    if kind in _TITLE_EXISTS_MARKER:
+        return _TITLE_EXISTS_MARKER[kind] in text
+    if kind in _BODY_EXISTS_MARKER:
+        return _BODY_EXISTS_MARKER[kind] in text
+    if kind in _TITLE_NOT_FOUND_MARKERS:
+        return not any(m in text for m in _TITLE_NOT_FOUND_MARKERS[kind])
     return not any(m.lower() in text.lower() for m in _NOT_FOUND_MARKERS)
 
 
@@ -113,7 +166,7 @@ def load_state(path):
             state = json.load(fh)
     else:
         state = {}
-    for kind in ("thread", "forum", "profile", "aquarium"):
+    for kind in ALL_KINDS:
         state.setdefault("%s_last_id" % kind, 0)
     return state
 
@@ -130,8 +183,7 @@ def save_state(path, state):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--kind", choices=["thread", "forum", "profile", "aquarium"],
-                    default="thread")
+    ap.add_argument("--kind", choices=ALL_KINDS, default="thread")
     ap.add_argument("--out", help="append <kind>:<id> lines here")
     ap.add_argument("--state", help="JSON file tracking the last id "
                     "seeded for EACH kind, so a re-run continues instead "
