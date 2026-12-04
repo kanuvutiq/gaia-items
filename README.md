@@ -2,7 +2,7 @@
 
 The seeder half of a two-stage ArchiveTeam-style project for
 [Gaia Online](https://www.gaiaonline.com/).
-[`gaia-grab`](https://github.com/kanuvutiq/gaia-grab)'s `pipeline.py` is
+[`gaia-grab`](https://github.com/snavorious/gaia-grab)'s `pipeline.py` is
 stage two: it consumes `thread:<id>`/`forum:<id>`/`profile:<id>`/
 `aquarium:<id>`/`journal:<id>`/`guild:<id>`/`guild_forum:<id>`/
 `guild_topic:<id>` items a tracker hands it. This is stage one.
